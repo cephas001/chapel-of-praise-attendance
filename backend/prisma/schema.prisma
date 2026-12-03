@@ -178,4 +178,5 @@ model Message {
   user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id, created_at])
+  @@index([user_id, is_read])
 }

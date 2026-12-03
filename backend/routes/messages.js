@@ -15,6 +15,51 @@ const {
 const router = express.Router();
 
 // ==========================================
+// 0. MESSAGE RETENTION
+// ==========================================
+// Inboxes otherwise grow forever: every broadcast is copied once per user.
+// Read messages are dropped after this window; unread messages are always
+// kept so an announcement cannot disappear before it is seen.
+const MESSAGE_RETENTION_DAYS = 30;
+const RETENTION_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+const purgeExpiredMessages = async () => {
+  const cutoff = new Date(
+    Date.now() - MESSAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  );
+
+  try {
+    const { count } = await prisma.message.deleteMany({
+      where: { is_read: true, created_at: { lt: cutoff } },
+    });
+
+    if (count > 0) {
+      console.log(`Message retention: removed ${count} read message(s).`);
+    }
+  } catch (error) {
+    // Retention is housekeeping; never let it take the API down.
+    console.error("Message retention sweep failed:", error);
+  }
+};
+
+let retentionTimer = null;
+
+const startMessageRetention = () => {
+  if (retentionTimer) return;
+
+  purgeExpiredMessages();
+  retentionTimer = setInterval(
+    purgeExpiredMessages,
+    RETENTION_SWEEP_INTERVAL_MS,
+  );
+
+  // Do not keep the Node process alive only for the sweep timer.
+  if (typeof retentionTimer.unref === "function") retentionTimer.unref();
+};
+
+startMessageRetention();
+
+// ==========================================
 // 1. OPEN SSE STREAM (The Live Connection)
 // ==========================================
 router.get("/stream", authenticateStreamToken, (req, res) => {

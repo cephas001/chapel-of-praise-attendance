@@ -87,20 +87,35 @@ useModalA11y(isOpen, modalRef, {
   onClose: () => emit("close"),
 });
 
+const MAX_UPLOAD_EDGE = 512;
+
 const handleCrop = () => {
-  if (cropperRef.value) {
-    const { canvas } = cropperRef.value.getResult();
-    if (canvas) {
-      // Convert the canvas to a blob (a file-like object)
-      canvas.toBlob(
-        (blob) => {
-          emit("crop", blob);
-        },
-        "image/jpeg",
-        0.9,
-      ); // Compress slightly to 90% quality for optimal storage
-    }
-  }
+  if (!cropperRef.value) return;
+
+  const { canvas } = cropperRef.value.getResult();
+  if (!canvas) return;
+
+  // Cap the upload dimensions so a phone photo is not sent at full resolution
+  // only to be resized again by the server.
+  const scale = Math.min(
+    1,
+    MAX_UPLOAD_EDGE / Math.max(canvas.width, canvas.height),
+  );
+  const output = document.createElement("canvas");
+  output.width = Math.round(canvas.width * scale);
+  output.height = Math.round(canvas.height * scale);
+
+  const context = output.getContext("2d");
+  if (!context) return;
+
+  context.drawImage(canvas, 0, 0, output.width, output.height);
+  output.toBlob(
+    (blob) => {
+      if (blob) emit("crop", blob);
+    },
+    "image/jpeg",
+    0.9,
+  );
 };
 </script>
 

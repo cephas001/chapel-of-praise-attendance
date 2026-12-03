@@ -78,6 +78,12 @@ export default defineNuxtConfig({
       globPatterns: [
         "**/*.{js,css,html,png,svg,ico,mp3,woff2,woff,webmanifest}",
       ],
+      // Keep admin-only and unused assets out of the install-time download.
+      // The camera chunk stays precached because scanning must work offline.
+      globIgnores: [
+        "**/*latin-ext*.woff2",
+        "**/admin-qrcode*.js",
+      ],
       // Increase the file size limit to 3MB just in case your bundled assets get large
       maximumFileSizeToCacheInBytes: 3000000,
       // Remove stale precache entries when a new service worker is installed.
@@ -140,6 +146,30 @@ export default defineNuxtConfig({
     devOptions: {
       enabled: true, // Lets you test the PWA locally
       type: "module",
+    },
+  },
+
+  // Give the admin QR renderer a stable chunk name so the service worker can
+  // exclude it from the precache without matching hashed entry chunks.
+  vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          // Match only qrcode's own modules. The array form also captured
+          // shared CommonJS interop helpers, which Dexie and the camera bundle
+          // import; excluding that chunk would then break them offline.
+          manualChunks(id) {
+            if (id.includes("node_modules/qrcode/")) return "admin-qrcode";
+          },
+          // Nuxt defaults chunk names to their hash, which the service worker
+          // cannot match. Keep a stable prefix for the admin-only QR chunk.
+          chunkFileNames(chunk) {
+            return chunk.name === "admin-qrcode"
+              ? "_nuxt/admin-qrcode-[hash].js"
+              : "_nuxt/[hash].js";
+          },
+        },
+      },
     },
   },
 

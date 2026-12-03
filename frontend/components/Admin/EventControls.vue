@@ -163,7 +163,6 @@
 
 <script setup>
 import { ref, watch } from "vue";
-import QRCode from "qrcode";
 import {
   getEventStatus,
   canTransitionEventStatus,
@@ -191,7 +190,17 @@ const canTransitionTo = (targetStatus) =>
 
 // The unlock PIN used to be embedded in a third-party QR-image URL, which sent
 // the secret to an external service and into its logs. Render the QR locally.
+// The renderer is loaded on demand so the admin bundle is not pulled into the
+// scanner's initial route (and is excluded from the PWA precache).
 const unlockQrDataUrl = ref("");
+let qrCodePromise = null;
+
+const loadQrCode = () => {
+  if (!qrCodePromise) {
+    qrCodePromise = import("qrcode").then((module) => module.default ?? module);
+  }
+  return qrCodePromise;
+};
 
 watch(
   () => props.event?.unlock_pin,
@@ -201,6 +210,7 @@ watch(
     if (!pin) return;
 
     try {
+      const QRCode = await loadQrCode();
       unlockQrDataUrl.value = await QRCode.toDataURL(String(pin), {
         errorCorrectionLevel: "M",
         margin: 1,
@@ -221,26 +231,63 @@ const handleStatus = async (newStatus) => {
   });
 };
 
+const downloadBlob = (blob, fileName) => {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+};
+
 const handleExport = async () => {
   isExporting.value = true;
+  const fileName = `attendance_report_${props.event.id}.csv`;
 
   try {
-    const blob = await useApiFetch(`/events/${props.event.id}/export`, {
-      responseType: "blob",
+    // Where the File System Access API exists, stream the CSV straight to disk
+    // instead of buffering the entire export as a Blob in phone memory. The
+    // picker is opened first because it requires the user gesture.
+    let fileHandle = null;
+
+    if (typeof window.showSaveFilePicker === "function") {
+      try {
+        fileHandle = await window.showSaveFilePicker({
+          suggestedName: fileName,
+          types: [
+            {
+              description: "CSV file",
+              accept: { "text/csv": [".csv"] },
+            },
+          ],
+        });
+      } catch (error) {
+        // Cancelling the picker is not an export failure.
+        if (error?.name === "AbortError") return;
+      }
+    }
+
+    const stream = await useApiFetch(`/events/${props.event.id}/export`, {
+      responseType: "stream",
       timeout: CSV_EXPORT_TIMEOUT_MS,
       // A GET download is idempotent, but a retry after a long timeout would
       // duplicate a large transfer, so let the user retry deliberately.
       retry: false,
     });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
 
-    link.href = objectUrl;
-    link.download = `attendance_report_${props.event.id}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    if (fileHandle && typeof stream?.pipeTo === "function") {
+      const writable = await fileHandle.createWritable();
+      await stream.pipeTo(writable);
+      return;
+    }
+
+    // Safari/iOS does not expose showSaveFilePicker; fall back to the Blob path.
+    const blob =
+      stream instanceof Blob ? stream : await new Response(stream).blob();
+    downloadBlob(blob, fileName);
   } catch (error) {
     toast.error(error.data?.error || "Couldn't export the attendance report.");
   } finally {

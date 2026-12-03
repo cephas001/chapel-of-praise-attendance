@@ -89,7 +89,18 @@ router.post(
       // 1. Fetch Users & Sort by least active first
       const requestedUsers = await prisma.user.findMany({
         where: { id: { in: availableUserIds } },
-        include: { _count: { select: { assignments: true } } },
+        // Only return the fields the roster UI renders. In particular, the
+        // password hash must never reach the browser.
+        select: {
+          id: true,
+          username: true,
+          first_name: true,
+          last_name: true,
+          unit: true,
+          avatar_url: true,
+          is_active: true,
+          _count: { select: { assignments: true } },
+        },
       });
       const users = requestedUsers.filter((user) => user.is_active);
 

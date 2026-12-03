@@ -226,8 +226,10 @@ const formatAttendanceCsvRow = (record) =>
     record.student?.department || "",
     record.student?.level ?? "",
     record.scan_type,
-    new Date(record.scanned_at).toLocaleString(),
-    new Date(record.synced_at).toLocaleString(),
+    // ISO-8601 keeps exports unambiguous and avoids two Intl formatting calls
+    // per row during large downloads.
+    new Date(record.scanned_at).toISOString(),
+    new Date(record.synced_at).toISOString(),
     record.usher?.email || "",
   ]
     .map(escapeCsvValue)
@@ -242,7 +244,24 @@ const attendanceCsvGenerator = async function* (eventId) {
   while (true) {
     const batch = await prisma.attendanceRecord.findMany({
       where: { event_id: eventId },
-      include: { student: true, usher: { select: { email: true } } },
+      // Select only the columns written to the CSV instead of over-fetching
+      // every student field for every row.
+      select: {
+        id: true,
+        matric_number: true,
+        scan_type: true,
+        scanned_at: true,
+        synced_at: true,
+        student: {
+          select: {
+            first_name: true,
+            last_name: true,
+            department: true,
+            level: true,
+          },
+        },
+        usher: { select: { email: true } },
+      },
       orderBy: [{ scanned_at: "asc" }, { id: "asc" }],
       take: ATTENDANCE_CSV_BATCH_SIZE,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -375,99 +394,4 @@ router.delete(
     }
   },
 );
-
-// ==========================================
-// GET LIVE ANALYTICS (SUPER ADMIN ONLY)
-// ==========================================
-router.get(
-  "/:id/live-stats",
-  authenticateToken,
-  requireSuperAdmin,
-  async (req, res) => {
-    try {
-      const eventId = req.params.id;
-      // Calculate boundaries for live math
-      const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
-      const activeThreshold = new Date(Date.now() - 60 * 1000); // 1 minute offline cutoff
-
-      // Run all heavy queries in parallel
-      const [totalSignIns, totalSignOuts, recentScans, ushers, scanCounts] =
-        await Promise.all([
-          prisma.attendanceRecord.count({
-            where: { event_id: eventId, scan_type: "SIGN_IN" },
-          }),
-          prisma.attendanceRecord.count({
-            where: { event_id: eventId, scan_type: "SIGN_OUT" },
-          }),
-          prisma.attendanceRecord.count({
-            where: { event_id: eventId, scanned_at: { gte: fiveMinsAgo } },
-          }),
-
-          // 1. Fetch the ushers
-          prisma.user.findMany({
-            where: { role: "USHER" },
-            select: {
-              id: true,
-              email: true,
-              first_name: true,
-              last_name: true,
-              last_active: true,
-            },
-          }),
-
-          // 2. Group all scans for this event by usher AND scan type
-          prisma.attendanceRecord.groupBy({
-            by: ["usher_id", "scan_type"],
-            where: { event_id: eventId },
-            _count: { _all: true },
-          }),
-        ]);
-
-      const throughput = Math.round(recentScans / 5); // Average scans per minute
-
-      // 3. Index the grouped counts once so the roster merge is O(n) instead
-      // of running a linear find() for every usher.
-      const scanCountsByUsherAndType = new Map(
-        scanCounts.map((count) => [
-          `${count.usher_id}:${count.scan_type}`,
-          count._count._all,
-        ]),
-      );
-
-      // 4. Merge the grouped counts into the roster array
-      const roster = ushers
-        .map((u) => {
-          const signIns =
-            scanCountsByUsherAndType.get(`${u.id}:SIGN_IN`) || 0;
-          const signOuts =
-            scanCountsByUsherAndType.get(`${u.id}:SIGN_OUT`) || 0;
-          const totalScans = signIns + signOuts;
-
-          return {
-            id: u.id,
-            signIns,
-            signOuts,
-            totalScans,
-            isOnline: u.last_active >= activeThreshold,
-            email: u.email,
-            first_name: u.first_name,
-            last_name: u.last_name,
-          };
-        })
-        .sort((a, b) => b.totalScans - a.totalScans); // Sort Highest Scanners first by default
-
-      res.json({
-        totalSignIns,
-        totalSignOuts,
-        throughput,
-        activeUshers: roster.filter((u) => u.isOnline).length,
-        roster,
-      });
-    } catch (error) {
-      console.error("Analytics Error:", error);
-      res.status(500).json({ error: "Failed to fetch live stats" });
-    }
-  },
-);
-
 module.exports = router;

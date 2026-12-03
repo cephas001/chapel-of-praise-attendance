@@ -8,6 +8,7 @@ const {
 } = require("../middleware/auth");
 const paginate = require("../middleware/paginate");
 const multer = require("multer");
+const sharp = require("sharp");
 const { createClient } = require("@supabase/supabase-js");
 const { closeUserConnections } = require("../sseHub");
 
@@ -190,22 +191,6 @@ router.get("/check", authenticateToken, requireSuperAdmin, async (req, res) => {
   }
 });
 
-// ==========================================
-// USHER HEARTBEAT (SILENT PING)
-// ==========================================
-router.patch("/heartbeat", authenticateToken, async (req, res) => {
-  try {
-    await prisma.user.update({
-      where: { id: req.user.id },
-      data: { last_active: new Date() },
-    });
-    res.json({ success: true });
-  } catch (error) {
-    // We intentionally don't console.error this to avoid log spam
-    res.status(500).json({ error: "Heartbeat failed" });
-  }
-});
-
 // PATCH /api/users/:id
 router.patch("/:id", authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
@@ -281,6 +266,15 @@ router.post(
 
       const userId = req.user.id;
 
+      // Downscale before touching storage so phones never upload or download a
+      // multi-megabyte image for UI circles. EXIF rotation is applied first so
+      // portrait photos do not arrive sideways.
+      const optimizedAvatar = await sharp(req.file.buffer)
+        .rotate()
+        .resize(256, 256, { fit: "cover", position: "centre" })
+        .jpeg({ quality: 82, mozjpeg: true })
+        .toBuffer();
+
       // 1. SWEEP: Find and delete the old avatar
       const currentUser = await prisma.user.findUnique({
         where: { id: userId },
@@ -305,14 +299,13 @@ router.post(
         }
       }
 
-      // 2. KEEP: Upload the new avatar
-      const fileExt = req.file.originalname.split(".").pop();
-      const fileName = `${userId}_${Date.now()}.${fileExt}`;
+      // 2. KEEP: Upload the normalized avatar
+      const fileName = `${userId}_${Date.now()}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from("avatars")
-        .upload(fileName, req.file.buffer, {
-          contentType: req.file.mimetype,
+        .upload(fileName, optimizedAvatar, {
+          contentType: "image/jpeg",
           upsert: false, // We don't need upsert anymore since filenames are strictly unique
         });
 

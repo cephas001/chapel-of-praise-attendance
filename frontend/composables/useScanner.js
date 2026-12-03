@@ -1,5 +1,12 @@
 // frontend/composables/useScanner.js
-import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from "vue";
+import {
+  ref,
+  shallowRef,
+  triggerRef,
+  watch,
+  onMounted,
+  onBeforeUnmount,
+} from "vue";
 import { db } from "~/utils/db";
 import { useAuth } from "~/composables/useAuth";
 import { useAppToast } from "~/composables/useAppToast";
@@ -18,14 +25,16 @@ const errorAudioUrl = new URL("../assets/audio/error.mp3", import.meta.url)
 
 const SYNC_BATCH_SIZE = 100;
 const SYNC_REQUEST_RETRIES = 2;
+const PENDING_SYNC_STATUS = "pending";
 const REJECTED_SYNC_STATUS = "rejected";
 const ERROR_TOAST_THROTTLE_MS = 15_000;
 
-const newestFirst = (a, b) =>
-  new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
-
-const oldestFirst = (a, b) =>
-  new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+// Timestamps are ISO strings, so comparing them lexicographically is equivalent
+// to comparing dates without allocating Date objects on every comparison.
+const newestFirst = (a, b) => {
+  if (a.timestamp === b.timestamp) return 0;
+  return a.timestamp < b.timestamp ? 1 : -1;
+};
 
 export const useScanner = (selectedEventId, eventStatus) => {
   const { user } = useAuth();
@@ -45,8 +54,6 @@ export const useScanner = (selectedEventId, eventStatus) => {
   let scanSuccessAudio = null;
   let syncSuccessAudio = null;
   let errorAudio = null;
-  let heartbeatInterval = null;
-  let heartbeatInFlight = false;
   let syncController = null;
   let syncQueued = false;
   let pendingCountRequestId = 0;
@@ -91,17 +98,17 @@ export const useScanner = (selectedEventId, eventStatus) => {
     const requestId = ++pendingCountRequestId;
 
     try {
-      const [total, rejected] = await Promise.all([
-        db.unsynced_scans.count(),
-        db.unsynced_scans
-          .filter((record) => record.sync_status === REJECTED_SYNC_STATUS)
-          .count(),
-      ]);
+      // Count straight through the sync_status index. Unlike a full-table
+      // count, this only visits pending keys and needs no subtraction.
+      const pending = await db.unsynced_scans
+        .where("sync_status")
+        .equals(PENDING_SYNC_STATUS)
+        .count();
 
       // Ignore an older count that resolved after a newer refresh.
       if (requestId !== pendingCountRequestId) return;
 
-      pendingCount.value = Math.max(0, total - rejected);
+      pendingCount.value = pending;
     } catch (_) {
       if (requestId !== pendingCountRequestId) return;
 
@@ -111,19 +118,21 @@ export const useScanner = (selectedEventId, eventStatus) => {
   };
 
   const loadQueue = async () => {
-    const records = await db.unsynced_scans.toArray();
-    const pending = [];
-    const rejected = [];
+    // Read each status through its index instead of loading the whole table
+    // and partitioning it in JavaScript.
+    const [pending, rejected] = await Promise.all([
+      db.unsynced_scans
+        .where("sync_status")
+        .equals(PENDING_SYNC_STATUS)
+        .toArray(),
+      db.unsynced_scans
+        .where("sync_status")
+        .equals(REJECTED_SYNC_STATUS)
+        .toArray(),
+    ]);
 
-    for (const record of records) {
-      if (record.sync_status === REJECTED_SYNC_STATUS) {
-        rejected.push(record);
-      } else {
-        pending.push(record);
-      }
-    }
-
-    // Newest-first is only for the UI. syncRecords() sorts oldest-first.
+    // Newest-first is only for the UI. Sync batches come from IndexedDB in
+    // insertion order, which is the order the scans were taken on this device.
     unsyncedQueue.value = pending.sort(newestFirst);
     syncErrors.value = rejected.sort(newestFirst);
     await refreshPendingCount();
@@ -140,12 +149,9 @@ export const useScanner = (selectedEventId, eventStatus) => {
       return;
     }
 
-    const hasPendingRecords = unsyncedQueue.value.some(
-      (record) => record.sync_status !== REJECTED_SYNC_STATUS,
-    );
-    if (!hasPendingRecords) {
+    if (pendingCount.value === 0) {
       await refreshPendingCount();
-      return;
+      if (pendingCount.value === 0) return;
     }
 
     isSyncing.value = true;
@@ -156,12 +162,14 @@ export const useScanner = (selectedEventId, eventStatus) => {
 
     try {
       while (isOnline.value && !syncAborted && !controller.signal.aborted) {
-        // The API accepts at most 100 scans per request. Oldest-first ordering
-        // ensures sign-ins are sent before their matching sign-outs.
-        const batch = unsyncedQueue.value
-          .filter((record) => record.sync_status !== REJECTED_SYNC_STATUS)
-          .sort(oldestFirst)
-          .slice(0, SYNC_BATCH_SIZE);
+        // The status index yields pending records in auto-increment order,
+        // i.e. the order they were scanned on this device. That preserves
+        // sign-in-before-sign-out while avoiding a full queue sort per batch.
+        const batch = await db.unsynced_scans
+          .where("sync_status")
+          .equals(PENDING_SYNC_STATUS)
+          .limit(SYNC_BATCH_SIZE)
+          .toArray();
 
         if (batch.length === 0) break;
 
@@ -235,13 +243,24 @@ export const useScanner = (selectedEventId, eventStatus) => {
             rejectedRecords.map((record) => String(record.id)),
           );
 
-          // Remove resolved records from the in-memory pending list. Anything
-          // without a server result stays queued and will be retried.
-          unsyncedQueue.value = unsyncedQueue.value.filter(
-            (record) =>
+          // Compact the in-memory pending list in place. Anything without a
+          // server result stays queued and will be retried.
+          const queue = unsyncedQueue.value;
+          let writeIndex = 0;
+
+          for (let readIndex = 0; readIndex < queue.length; readIndex += 1) {
+            const record = queue[readIndex];
+            if (
               !acceptedIdSet.has(String(record.id)) &&
-              !rejectedIdSet.has(String(record.id)),
-          );
+              !rejectedIdSet.has(String(record.id))
+            ) {
+              queue[writeIndex] = record;
+              writeIndex += 1;
+            }
+          }
+
+          queue.length = writeIndex;
+          triggerRef(unsyncedQueue);
 
           if (rejectedRecords.length > 0) {
             syncErrors.value = [...rejectedRecords, ...syncErrors.value].sort(
@@ -290,8 +309,9 @@ export const useScanner = (selectedEventId, eventStatus) => {
     }
   };
 
-  // Process a new scan
-  const handleScan = async (rawText) => {
+  // Process a new scan. onComplete lets the camera resume only after the scan
+  // has been written to IndexedDB (or definitively rejected locally).
+  const handleScan = async (rawText, onComplete) => {
     scannedMatric.value = null;
     scanWarning.value = null;
     if (logTimeout) clearTimeout(logTimeout);
@@ -333,8 +353,10 @@ export const useScanner = (selectedEventId, eventStatus) => {
 
       playSound(scanSuccessAudio);
       scannedMatric.value = cleanText;
-      // Update the UI queue locally; no full IndexedDB read is needed.
-      unsyncedQueue.value = [newRecord, ...unsyncedQueue.value];
+      // Insert into the UI queue in place; deep reactivity is not paid for a
+      // potentially large queue because the ref is shallow.
+      unsyncedQueue.value.unshift(newRecord);
+      triggerRef(unsyncedQueue);
       await refreshPendingCount();
       if (navigator.vibrate) navigator.vibrate(200);
       if (isOnline.value) syncRecords();
@@ -346,29 +368,9 @@ export const useScanner = (selectedEventId, eventStatus) => {
         "Failed to save this scan locally. Please retry.",
         "Local DB Error",
       );
+    } finally {
+      onComplete?.();
     }
-  };
-
-  // The Heartbeat Engine
-  const startHeartbeat = () => {
-    if (heartbeatInterval) return;
-
-    const ping = async () => {
-      if (!isOnline.value || heartbeatInFlight) return;
-
-      heartbeatInFlight = true;
-      try {
-        // Silently ping the backend to update the last_active timestamp.
-        await useApiFetch("/users/heartbeat", { method: "PATCH" });
-      } catch (_) {
-        // Heartbeats are best-effort.
-      } finally {
-        heartbeatInFlight = false;
-      }
-    };
-
-    ping(); // Immediate first ping
-    heartbeatInterval = setInterval(ping, 30000); // Repeat every 30 seconds
   };
 
   // Setup Online/Offline listeners
@@ -409,12 +411,10 @@ export const useScanner = (selectedEventId, eventStatus) => {
         );
       });
 
-    startHeartbeat();
   });
 
   onBeforeUnmount(() => {
     if (logTimeout) clearTimeout(logTimeout);
-    if (heartbeatInterval) clearInterval(heartbeatInterval);
     syncController?.abort();
 
     if (scanSuccessAudio) {

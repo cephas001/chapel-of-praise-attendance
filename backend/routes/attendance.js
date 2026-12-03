@@ -101,6 +101,7 @@ router.post("/scan", authenticateToken, async (req, res) => {
             where: {
               user_id_event_id: { user_id: usher_id, event_id },
             },
+            select: { id: true },
           }),
     ]);
 
@@ -151,10 +152,11 @@ router.post("/scan", authenticateToken, async (req, res) => {
       }
     }
 
-    await prisma.student.upsert({
-      where: { matric_number },
-      update: {},
-      create: { matric_number },
+    // Same skip-duplicate semantics as the batch sync: one INSERT that does
+    // nothing when the student already exists, with no update path to maintain.
+    await prisma.student.createMany({
+      data: [{ matric_number }],
+      skipDuplicates: true,
     });
 
     const newRecord = await prisma.attendanceRecord.create({
@@ -337,6 +339,11 @@ router.post("/sync", authenticateToken, async (req, res) => {
           }
         }
 
+        // Validate the whole batch in memory first, then commit every accepted
+        // row in one INSERT. This keeps the sign-in-before-sign-out rule while
+        // avoiding up to 100 database round-trips inside the transaction.
+        const rowsToInsert = [];
+
         for (const scan of writableScans) {
           const key = signInKey(scan.event_id, scan.matric_number);
 
@@ -348,34 +355,30 @@ router.post("/sync", authenticateToken, async (req, res) => {
             continue;
           }
 
-          // skipDuplicates makes the composite unique constraint reject
-          // duplicates without raising P2002 or aborting the transaction.
-          const { count } = await tx.attendanceRecord.createMany({
-            data: [
-              {
-                event_id: scan.event_id,
-                matric_number: scan.matric_number,
-                scan_type: scan.scan_type,
-                usher_id,
-                scanned_at: scan.scanned_at,
-              },
-            ],
-            skipDuplicates: true,
+          rowsToInsert.push({
+            event_id: scan.event_id,
+            matric_number: scan.matric_number,
+            scan_type: scan.scan_type,
+            usher_id,
+            scanned_at: scan.scanned_at,
           });
 
-          // count === 0 means the row already exists. Treat it as accepted so
-          // a retry after a lost response is idempotent instead of parking an
-          // already-saved scan in the rejection list.
+          // Treat existing rows as accepted so a retry after a lost response is
+          // idempotent instead of parking an already-saved scan in the
+          // rejection list. skipDuplicates enforces the composite constraint.
           results[scan.index].status = "accepted";
           delete results[scan.index].reason;
-
-          if (count === 0) {
-            results[scan.index].duplicate = true;
-          }
 
           if (scan.scan_type === "SIGN_IN") {
             signInKeys.add(key);
           }
+        }
+
+        if (rowsToInsert.length > 0) {
+          await tx.attendanceRecord.createMany({
+            data: rowsToInsert,
+            skipDuplicates: true,
+          });
         }
       },
       { maxWait: 5000, timeout: 30000 },

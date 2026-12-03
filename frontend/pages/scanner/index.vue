@@ -81,8 +81,7 @@
                     Event locked.
                   </h2>
                   <p class="mt-2 max-w-md text-sm leading-relaxed text-muted">
-                    The Super Admin must be present. Enter the access code to
-                    open scanning.
+                    Enter the access code to open scanning.
                   </p>
                 </div>
                 <span
@@ -754,7 +753,11 @@ const checkEventStatus = async () => {
   const requestId = ++statusRequestId;
 
   try {
-    const data = await useApiFetch(`/events/${eventId}/status`);
+    // Polling is already a fallback for a broken SSE stream. Retrying here
+    // would multiply requests during an outage and delay the next poll.
+    const data = await useApiFetch(`/events/${eventId}/status`, {
+      retry: false,
+    });
 
     if (requestId !== statusRequestId || selectedEventId.value !== eventId) {
       return;

@@ -84,9 +84,13 @@ let activeVideoTrack = null;
 let isProcessing = false;
 let isStarting = false;
 let pausedForVisibility = false;
+let resumeTimeout = null;
 
 let lastScannedText = "";
 let lastScannedTime = 0;
+
+const supportsNativeBarcodeDetector =
+  typeof window !== "undefined" && "BarcodeDetector" in window;
 
 const startCamera = async () => {
   if (isStarting) return;
@@ -117,10 +121,22 @@ const startCamera = async () => {
     });
   }
 
-  // FIXED: Removed the forced videoConstraints. The library will now automatically
-  // select the most efficient native resolution for the rear camera.
+  // Chromium decodes with the native BarcodeDetector. Safari/iOS falls back to
+  // main-thread JS decoding, so lower the frame rate and cap the camera at
+  // 720p there to reduce battery drain and thermal throttling. Mirrored retries
+  // are wasted work for the codes this app scans, hence disableFlip.
   const config = {
-    fps: 5,
+    fps: supportsNativeBarcodeDetector ? 5 : 3,
+    disableFlip: true,
+    ...(supportsNativeBarcodeDetector
+      ? {}
+      : {
+          videoConstraints: {
+            facingMode: "environment",
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        }),
     // A square, viewfinder-relative box decodes QR codes without making the
     // 1D barcode box too small on narrow phones.
     qrbox: (viewfinderWidth, viewfinderHeight) => {
@@ -150,14 +166,26 @@ const startCamera = async () => {
 
         html5QrCode.pause(true);
         if (navigator.vibrate) navigator.vibrate([200]);
-        emit("scanned", decodedText);
 
-        setTimeout(() => {
+        // The scanner page acknowledges once the scan is safely in IndexedDB.
+        // The fallback keeps the camera from staying paused if a handler (for
+        // example the unlock screen) does not acknowledge.
+        const finishScan = () => {
+          if (resumeTimeout) clearTimeout(resumeTimeout);
+          resumeTimeout = null;
+
           if (html5QrCode && html5QrCode.getState() === 3) {
             html5QrCode.resume();
-            isProcessing = false;
           }
-        }, 400);
+
+          isProcessing = false;
+        };
+
+        resumeTimeout = setTimeout(finishScan, 2000);
+        emit("scanned", decodedText, () => {
+          if (resumeTimeout) clearTimeout(resumeTimeout);
+          resumeTimeout = setTimeout(finishScan, 100);
+        });
       },
       (err) => {}, // Ignore frame-by-frame read errors
     );
@@ -206,6 +234,11 @@ const toggleTorch = async () => {
 
 const stopCamera = async () => {
   if (isStarting) return;
+
+  if (resumeTimeout) {
+    clearTimeout(resumeTimeout);
+    resumeTimeout = null;
+  }
 
   if (html5QrCode && html5QrCode.isScanning) {
     try {

@@ -219,8 +219,14 @@
                     v-model="manualMatric"
                     type="text"
                     required
-                    placeholder="FT…"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    :aria-invalid="Boolean(manualError)"
+                    aria-describedby="manual-matric-hint manual-matric-error"
+                    :placeholder="MATRIC_EXAMPLE"
                     class="led-field font-mono uppercase sm:max-w-xs"
+                    @input="manualError = ''"
                   />
                   <button
                     type="submit"
@@ -235,6 +241,20 @@
                     {{ isManualSubmitting ? "Recording" : "Record attendance" }}
                   </button>
                 </div>
+                <p
+                  id="manual-matric-hint"
+                  class="mt-2 text-xs leading-relaxed text-muted"
+                >
+                  {{ MATRIC_FORMAT_HINT }}
+                </p>
+                <p
+                  v-if="manualError"
+                  id="manual-matric-error"
+                  role="alert"
+                  class="mt-1 text-xs font-medium text-status-error"
+                >
+                  {{ manualError }}
+                </p>
               </form>
             </template>
           </template>
@@ -454,6 +474,12 @@ import { useScanner } from "~/composables/useScanner";
 import { useAppToast } from "~/composables/useAppToast";
 import { useMessages } from "~/composables/useMessages";
 import { getEventStatus } from "~/composables/useStatus";
+import {
+  MATRIC_EXAMPLE,
+  MATRIC_FORMAT_HINT,
+  isValidMatric,
+  normalizeMatric,
+} from "~/utils/matric";
 
 const router = useRouter();
 const { token, user } = useAuth();
@@ -624,6 +650,7 @@ const isCameraActive = ref(false);
 const forceKillCamera = ref(false);
 
 const manualMatric = ref("FT");
+const manualError = ref("");
 const isManualSubmitting = ref(false);
 const STATUS_FALLBACK_POLL_MS = 20_000;
 let pollInterval = null;
@@ -733,11 +760,26 @@ const loadActiveEvents = async (options = {}) => {
 };
 
 const submitManual = async () => {
-  if (manualMatric.value) {
-    isManualSubmitting.value = true;
-    forceKillCamera.value = true;
-    await handleScan(manualMatric.value);
+  if (isManualSubmitting.value) return;
+
+  const matric = normalizeMatric(manualMatric.value);
+
+  // Keep the local queue and the database free of prefixed typos, spaces and
+  // pasted barcodes that are not real matric numbers.
+  if (!isValidMatric(matric)) {
+    manualError.value = MATRIC_FORMAT_HINT;
+    return;
+  }
+
+  manualError.value = "";
+  manualMatric.value = matric;
+  isManualSubmitting.value = true;
+  forceKillCamera.value = true;
+
+  try {
+    await handleScan(matric);
     manualMatric.value = "FT";
+  } finally {
     isManualSubmitting.value = false;
     setTimeout(() => (forceKillCamera.value = false), 500);
   }

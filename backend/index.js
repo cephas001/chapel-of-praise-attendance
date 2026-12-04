@@ -11,7 +11,8 @@ const eventRoutes = require("./routes/events");
 const attendanceRoutes = require("./routes/attendance");
 const zoneRoutes = require("./routes/zones");
 const rosterRoutes = require("./routes/roster");
-const messageRoutes = require("./routes/messages")
+const messageRoutes = require("./routes/messages");
+const studentRoutes = require("./routes/students");
 
 const app = express();
 
@@ -34,6 +35,12 @@ const corsOptions = {
 
 const compressionFilter = (req, res) => {
   const contentType = res.getHeader("Content-Type");
+
+  // XLSX files are ZIP containers and already compressed. Re-compressing a
+  // workbook adds CPU cost without reducing the download size.
+  if (req.path.startsWith("/api/students/export/workbook")) {
+    return false;
+  }
 
   // Never compress SSE. Compression buffers the stream and breaks live updates.
   if (
@@ -124,7 +131,8 @@ app.use("/api/events", eventRoutes);
 app.use("/api/attendance", attendanceRoutes);
 app.use("/api/zones", zoneRoutes);
 app.use("/api/roster", rosterRoutes);
-app.use("/api/messages", messageRoutes)
+app.use("/api/messages", messageRoutes);
+app.use("/api/students", studentRoutes);
 
 // Start the server
 const PORT = process.env.PORT || 5000;

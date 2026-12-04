@@ -3,6 +3,13 @@
     <main class="mx-auto max-w-6xl px-5 pt-6 sm:px-8">
       <LedgerPageHeader title="Admin control">
         <template #actions>
+          <NuxtLink
+            to="/admin/students"
+            class="led-eyebrow inline-flex min-h-11 items-center gap-1.5 py-2 transition-colors hover:text-ink"
+          >
+            <Icon name="material-symbols:database" class="text-base" />
+            student data
+          </NuxtLink>
           <button
             type="button"
             @click="loadAllEvents"

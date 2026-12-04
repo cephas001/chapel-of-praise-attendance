@@ -57,9 +57,12 @@ JWT_SECRET="your_secure_random_string"
 
 Push the Prisma schema to your database and generate the client:
 \`\`\`bash
-npx prisma db push
-npx prisma generate
+npm run db:push
 \`\`\`
+
+If `DATABASE_URL` uses Supabase's transaction pooler, the Prisma CLI
+automatically switches schema operations to the session pooler on port `5432`.
+Set `DIRECT_URL` if you have a separate direct connection string.
 
 Start the backend server:
 \`\`\`bash
@@ -88,9 +91,10 @@ npm run dev -- -o
 ## 🚀 Production Deployment
 
 Set the backend start command to `npm run deploy` instead of `npm start`. That
-script applies the Prisma schema with `prisma db push` (which adds the indexes
-declared in `prisma/schema.prisma`) before the API boots, so a release can
-never serve queries against an unindexed schema.
+script regenerates the Prisma client, applies the schema with `prisma db push`
+(which adds new tables and indexes declared in `prisma/schema.prisma`), then
+boots the API. This prevents a release from serving queries against a stale
+client or an outdated schema.
 
 \`\`\`bash
 cd backend
@@ -100,8 +104,9 @@ npm run deploy
 `prisma db push` is run once per deploy, not on every process restart, to keep
 restarts fast. If your platform only accepts a start command, set it to
 `npm run deploy`. The schema currently declares the attendance scan lookup
-indexes, the assignment event index and the inbox index; no destructive change
-is implied, so the push applies without a reset.
+indexes, the assignment event index, the inbox index, and the student field
+registry/tables; no destructive change is implied, so the push applies without
+a reset.
 
 ## 🧪 Testing the Flow
 

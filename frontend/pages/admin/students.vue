@@ -79,7 +79,7 @@
                         >Check the columns.</strong
                       >
                       Tell us which column holds each detail, such as matric
-                      number, name, department, level, or hostel.
+                      number or name.
                     </span>
                   </li>
                   <li class="flex gap-3">
@@ -780,19 +780,19 @@
             class="grid grid-cols-3 gap-px border border-rule bg-rule"
           >
             <div class="bg-white px-4 py-4">
-              <p class="font-mono text-[24px] leading-none tabular-nums">
+              <p class="font-mono text-[20px] leading-none tabular-nums">
                 {{ formatNumber(exportPreview.matched) }}
               </p>
               <p class="led-eyebrow mt-2">matched</p>
             </div>
             <div class="bg-white px-4 py-4">
-              <p class="font-mono text-[24px] leading-none tabular-nums">
+              <p class="font-mono text-[20px] leading-none tabular-nums">
                 {{ formatNumber(exportPreview.unmatched) }}
               </p>
               <p class="led-eyebrow mt-2">other students</p>
             </div>
             <div class="bg-white px-4 py-4">
-              <p class="font-mono text-[24px] leading-none tabular-nums">
+              <p class="font-mono text-[20px] leading-none tabular-nums">
                 {{ formatNumber(exportPreview.totalStudents) }}
               </p>
               <p class="led-eyebrow mt-2">total</p>
@@ -864,7 +864,7 @@ const criteriaOptions = [
   {
     value: "both",
     label: "Signed in & out",
-    description: "Students with both a sign-in and a sign-out.",
+    description: "Students who signed in and out",
   },
   {
     value: "in",

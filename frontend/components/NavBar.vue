@@ -117,7 +117,7 @@
           <NuxtLink
             to="/inbox"
             aria-label="Open inbox"
-            class="relative flex h-11 w-11 items-center justify-center text-muted transition-colors hover:text-ink"
+            class="relative flex h-11 w-11 items-center justify-center text-ink transition-colors"
           >
             <Icon name="material-symbols:notifications" class="text-2xl" />
 

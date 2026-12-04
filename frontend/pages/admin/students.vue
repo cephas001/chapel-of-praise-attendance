@@ -833,15 +833,14 @@
         <div
           class="mt-6 border-l-2 border-rule-strong pl-4 text-xs leading-relaxed text-muted"
         >
-          The raw scan-log CSV is still available per event from the
+          You can still download the detailed scan-by-scan spreadsheet for each
+          event in the
           <NuxtLink
             to="/admin"
             class="font-semibold text-ink underline underline-offset-4"
-          >
-            event workspace
-          </NuxtLink>
-          . This workbook is the student-level view; the scan log remains the
-          per-scan audit trail.
+            >event workspace</NuxtLink
+          >. While this file summarizes attendance by student, the scan log
+          keeps a record of every individual scan.
         </div>
       </section>
     </main>

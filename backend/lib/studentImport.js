@@ -1,7 +1,7 @@
 // backend/lib/studentImport.js
 //
 // CSV roster import engine. The inspect/preview paths are read-only; only
-// applyImportPlan writes. The five core fields are upserted in bulk, and custom
+// applyImportPlan writes. The core fields are upserted in bulk, and custom
 // fields are stored in StudentFieldValue so new sheet columns never need DDL.
 
 const { parse } = require("csv-parse/sync");
@@ -341,6 +341,7 @@ const loadExistingState = async (matricNumbers, existingFields) => {
         last_name: true,
         department: true,
         level: true,
+        hostel: true,
       },
     });
 

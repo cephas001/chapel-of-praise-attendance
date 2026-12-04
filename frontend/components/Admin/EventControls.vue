@@ -46,22 +46,102 @@
 
           <button
             type="button"
-            @click="handleExport"
+            @click="handleScanLogExport"
             :disabled="isExporting"
-            aria-label="Export attendance CSV"
             :aria-busy="isExporting"
-            class="bg-white border border-rule text-ink px-5 py-2.5 rounded-md font-semibold font-sans text-sm hover:border-ink hover:bg-inset transition-colors duration-200 flex items-center gap-2 disabled:opacity-50"
+            aria-label="Download the raw attendance scan log CSV"
+            class="led-eyebrow inline-flex min-h-11 items-center gap-1.5 py-2 transition-colors hover:text-ink disabled:opacity-50"
           >
             <Icon
               :name="
                 isExporting
                   ? 'material-symbols:sync'
-                  : 'material-symbols:download'
+                  : 'material-symbols:description'
               "
-              class="text-lg"
+              class="text-base"
               :class="{ 'animate-spin': isExporting }"
             />
+            <span class="hidden sm:inline">scan log</span>
           </button>
+
+          <NuxtLink
+            :to="{
+              path: '/admin/students',
+              query: { tab: 'export', event: event.id },
+            }"
+            aria-label="Open the attendance workbook for this event"
+            class="bg-white border border-rule text-ink px-5 py-2.5 rounded-md font-semibold font-sans text-sm hover:border-ink hover:bg-inset transition-colors duration-200 flex items-center gap-2"
+          >
+            <Icon name="material-symbols:table-view" class="text-lg" />
+          </NuxtLink>
+
+          <InfoHint label="About event actions" align="end">
+            <div class="space-y-4">
+              <p class="led-eyebrow text-ink">event actions</p>
+
+              <dl class="space-y-3">
+                <div>
+                  <dt
+                    class="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                  >
+                    <Icon
+                      name="material-symbols:archive"
+                      class="text-xs mb-px"
+                    />
+                    Archive
+                  </dt>
+                  <dd class="mt-0.5 text-xs leading-relaxed">
+                    Archives the event from your workspace, but keeps the
+                    attendance records saved.
+                  </dd>
+                </div>
+                <div>
+                  <dt
+                    class="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                  >
+                    <Icon
+                      name="material-symbols:delete"
+                      class="text-xs mb-px"
+                    />
+                    Delete
+                  </dt>
+                  <dd class="mt-0.5 text-xs leading-relaxed">
+                    Deletes this event and all of its attendance records
+                    forever. You won't be able to get them back.
+                  </dd>
+                </div>
+                <div>
+                  <dt
+                    class="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                  >
+                    <Icon name="material-symbols:description" class="text-xs" />
+                    Scan log
+                  </dt>
+                  <dd class="mt-0.5 text-xs leading-relaxed">
+                    Downloads a CSV file with every check-in and check-out scan
+                    for this event.
+                  </dd>
+                </div>
+                <div>
+                  <dt
+                    class="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                  >
+                    <Icon name="material-symbols:table-view" class="text-xs" />
+                    Attendance workbook
+                  </dt>
+                  <dd class="mt-0.5 text-xs leading-relaxed">
+                    Opens the Excel (XLSX) export menu with this event
+                    pre-selected, so you can choose what counts as attended.
+                  </dd>
+                </div>
+              </dl>
+
+              <p class="border-t border-rule pt-3 text-xs leading-relaxed">
+                Below, the sign-in, lock and sync, and sign-out controls the
+                event's live attendance phases.
+              </p>
+            </div>
+          </InfoHint>
         </div>
       </div>
 
@@ -110,7 +190,9 @@
 
       <div class="mt-8 pt-8 border-t border-rule relative z-10">
         <div class="mb-4 flex items-center justify-between gap-4">
-          <h3 class="flex items-center gap-2 text-sm font-semibold font-sans text-ink">
+          <h3
+            class="flex items-center gap-2 text-sm font-semibold font-sans text-ink"
+          >
             <Icon
               name="material-symbols:lock-person"
               class="text-lg text-muted"
@@ -243,7 +325,7 @@ const downloadBlob = (blob, fileName) => {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 };
 
-const handleExport = async () => {
+const handleScanLogExport = async () => {
   isExporting.value = true;
   const fileName = `attendance_report_${props.event.id}.csv`;
 

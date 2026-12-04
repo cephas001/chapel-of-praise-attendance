@@ -83,13 +83,14 @@ model Student {
   last_name     String?
   department    String?
   level         Int?
+  hostel        String?
 
   // Relations
   attendance_records AttendanceRecord[]
   field_values       StudentFieldValue[]
 }
 
-// Admin-defined academic fields that are not part of the five core columns.
+// Admin-defined academic fields that are not part of the core columns.
 // Values are stored per student in StudentFieldValue so a new spreadsheet
 // column never requires a live ALTER TABLE.
 model StudentField {

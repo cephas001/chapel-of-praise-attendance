@@ -3,15 +3,23 @@
     <button
       ref="triggerRef"
       type="button"
-      class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[2px] text-muted transition-colors duration-150 hover:bg-inset hover:text-ink"
-      :class="{ 'bg-inset text-ink': isOpen }"
+      class="flex cursor-pointer items-center justify-center gap-2 rounded-[2px] text-muted transition-colors duration-150 hover:bg-inset hover:text-ink"
+      :class="
+        triggerText
+          ? 'min-h-10 border border-rule bg-white px-3 py-2 text-xs font-semibold text-ink hover:border-ink'
+          : 'h-8 w-8'
+      "
       :aria-expanded="isOpen"
       :aria-controls="panelId"
       :aria-describedby="isOpen ? panelId : undefined"
       :aria-label="label"
       @click="toggle"
     >
-      <Icon :name="icon" class="text-lg" />
+      <span v-if="triggerText" class="tracking-wide">{{ triggerText }}</span>
+      <Icon
+        :name="icon"
+        :class="triggerText ? 'text-base text-chapel' : 'text-lg'"
+      />
     </button>
 
     <Teleport to="body">
@@ -48,6 +56,10 @@ const props = defineProps({
   icon: {
     type: String,
     default: "material-symbols:info-outline",
+  },
+  triggerText: {
+    type: String,
+    default: "",
   },
   align: {
     type: String,

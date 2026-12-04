@@ -39,6 +39,7 @@ const CORE_COLUMNS = [
   { key: "last_name", label: "Last Name", width: 18 },
   { key: "department", label: "Department", width: 26 },
   { key: "level", label: "Level", width: 8 },
+  { key: "hostel", label: "Hostel", width: 20 },
 ];
 
 const ATTENDANCE_COLUMNS = [
@@ -173,6 +174,7 @@ const addStudentsSheet = (workbook, name, students, columns, attendance, custom)
       student.last_name || "",
       student.department || "",
       student.level ?? "",
+      student.hostel || "",
       attendanceLabel(record),
       iso(record?.signIn),
       iso(record?.signOut),
@@ -214,6 +216,7 @@ const buildAttendanceWorkbook = async (eventId, criteriaValue) => {
         last_name: true,
         department: true,
         level: true,
+        hostel: true,
       },
     }),
     loadAttendance(eventId),

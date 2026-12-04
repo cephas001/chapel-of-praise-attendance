@@ -1,6 +1,6 @@
 // backend/lib/studentFields.js
 //
-// Shared definitions for the dynamic Student fields. The five core columns stay
+// Shared definitions for the dynamic Student fields. The core columns stay
 // on the Student table; everything else is described here and stored in
 // StudentField / StudentFieldValue.
 
@@ -15,6 +15,7 @@ const CORE_FIELDS = [
   { key: "last_name", label: "Last Name", data_type: "text" },
   { key: "department", label: "Department", data_type: "text" },
   { key: "level", label: "Level", data_type: "integer" },
+  { key: "hostel", label: "Hostel", data_type: "text" },
 ];
 
 const CORE_KEYS = new Set(CORE_FIELDS.map((field) => field.key));
@@ -50,6 +51,13 @@ const HEADER_ALIASES = new Map([
   ["studylevel", "level"],
   ["yearofstudy", "level"],
   ["class", "level"],
+  ["hostel", "hostel"],
+  ["hostelname", "hostel"],
+  ["hostelofresidence", "hostel"],
+  ["residence", "hostel"],
+  ["residencehall", "hostel"],
+  ["hall", "hostel"],
+  ["hallofresidence", "hostel"],
 ]);
 
 const PROGRAMME_HEADERS = new Set([

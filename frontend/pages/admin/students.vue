@@ -43,10 +43,81 @@
             Import an academic roster
           </h2>
           <p class="mt-3 text-sm leading-relaxed text-muted">
-            Upload a CSV, choose which columns to keep, preview the changes,
-            then import. Empty database values are filled; existing values are
-            protected unless you explicitly choose to overwrite them.
+            Bring your student records in from a CSV file.
           </p>
+
+          <div class="mt-4">
+            <InfoHint
+              label="What to do when importing a roster"
+              align="start"
+              trigger-text="What to do?"
+            >
+              <div class="space-y-4">
+                <p class="led-eyebrow text-ink">what to do</p>
+
+                <ol class="space-y-3 text-xs leading-relaxed">
+                  <li class="flex gap-3">
+                    <span
+                      class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                      >1</span
+                    >
+                    <span>
+                      <strong class="font-semibold text-ink"
+                        >Choose your file.</strong
+                      >
+                      Pick the CSV that contains the students you want to add or
+                      update.
+                    </span>
+                  </li>
+                  <li class="flex gap-3">
+                    <span
+                      class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                      >2</span
+                    >
+                    <span>
+                      <strong class="font-semibold text-ink"
+                        >Check the columns.</strong
+                      >
+                      Tell us which column holds each detail, such as matric
+                      number, name, department, level, or hostel.
+                    </span>
+                  </li>
+                  <li class="flex gap-3">
+                    <span
+                      class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                      >3</span
+                    >
+                    <span>
+                      <strong class="font-semibold text-ink"
+                        >Preview the changes.</strong
+                      >
+                      We show what will be added or filled in before anything is
+                      saved.
+                    </span>
+                  </li>
+                  <li class="flex gap-3">
+                    <span
+                      class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                      >4</span
+                    >
+                    <span>
+                      <strong class="font-semibold text-ink"
+                        >Import when ready.</strong
+                      >
+                      Existing values stay as they are unless you choose to
+                      overwrite them.
+                    </span>
+                  </li>
+                </ol>
+
+                <p class="border-t border-rule pt-3 text-xs leading-relaxed">
+                  A Matric Number column is required. Any extra columns are
+                  saved automatically as new details for future imports and
+                  exports.
+                </p>
+              </div>
+            </InfoHint>
+          </div>
         </div>
 
         <div class="mt-7 border border-rule bg-white p-5 sm:p-7">
@@ -181,7 +252,9 @@
                     </p>
                   </td>
                   <td class="px-4 py-3 text-xs text-muted">
-                    {{ column.samples.length ? column.samples.join(" · ") : "—" }}
+                    {{
+                      column.samples.length ? column.samples.join(" · ") : "—"
+                    }}
                   </td>
                   <td class="px-4 py-3">
                     <select
@@ -216,7 +289,9 @@
                     </select>
 
                     <p
-                      v-if="mappingSelections[column.index] === 'core:matric_number'"
+                      v-if="
+                        mappingSelections[column.index] === 'core:matric_number'
+                      "
                       class="mt-1.5 text-[11px] font-medium text-chapel"
                     >
                       Required identity column
@@ -261,8 +336,7 @@
                   >Create missing students</span
                 >
                 <span class="mt-1 block text-xs leading-relaxed text-muted">
-                  Add students whose normalised matric number is not in the
-                  database. On by default.
+                  Add students whose matric number is not in the database.
                 </span>
               </span>
             </label>
@@ -280,8 +354,7 @@
                   >Overwrite existing values</span
                 >
                 <span class="mt-1 block text-xs leading-relaxed text-muted">
-                  Replace non-empty values with the CSV value. Leave this off to
-                  fill blanks only.
+                  Replace existing values with the CSV value.
                 </span>
               </span>
             </label>
@@ -348,7 +421,9 @@
                   class="border border-rule bg-inset px-2.5 py-1 text-[11px]"
                 >
                   {{ field.label }}:
-                  <span class="font-mono">{{ formatNumber(field.filled) }}</span>
+                  <span class="font-mono">{{
+                    formatNumber(field.filled)
+                  }}</span>
                 </span>
               </div>
               <template v-if="inspectData.fields.custom.length">
@@ -376,7 +451,9 @@
             <p class="text-sm font-semibold text-status-error">
               The file could not be previewed
             </p>
-            <ul class="mt-2 space-y-1 text-xs leading-relaxed text-status-error">
+            <ul
+              class="mt-2 space-y-1 text-xs leading-relaxed text-status-error"
+            >
               <li
                 v-for="(error, index) in fatalErrors.slice(0, 20)"
                 :key="index"
@@ -412,7 +489,9 @@
                 v-if="previewData.errors.length"
                 type="button"
                 class="text-xs font-semibold underline underline-offset-4"
-                @click="downloadErrorReport(previewData.errors, 'import-errors.csv')"
+                @click="
+                  downloadErrorReport(previewData.errors, 'import-errors.csv')
+                "
               >
                 Download {{ previewData.errors.length }} error rows
               </button>
@@ -515,11 +594,13 @@
                   processed
                 </h3>
                 <p class="mt-2 text-xs leading-relaxed text-muted">
-                  Batch <span class="font-mono">{{ applyResult.batchId }}</span>
-                  • {{ formatNumber(applyResult.summary.rowsCreated) }} created,
+                  Batch
+                  <span class="font-mono">{{ applyResult.batchId }}</span> •
+                  {{ formatNumber(applyResult.summary.rowsCreated) }} created,
                   {{ formatNumber(applyResult.summary.rowsMatched) }} matched,
                   {{ formatNumber(applyResult.summary.cellsFilled) }} cells
-                  filled, {{ formatNumber(applyResult.summary.cellsConflicted) }}
+                  filled,
+                  {{ formatNumber(applyResult.summary.cellsConflicted) }}
                   conflicts.
                 </p>
               </div>
@@ -557,11 +638,76 @@
           Export by event
         </h2>
         <p class="mt-3 text-sm leading-relaxed text-muted">
-          One row per student, with core fields, attendance times, and every
-          custom field in a stable order. The workbook always has two
-          worksheets: the students matching the criterion, and everyone else in
-          the database.
+          Create a student attendance spreadsheet for one event.
         </p>
+
+        <div class="mt-4">
+          <InfoHint
+            label="What to do when exporting a workbook"
+            align="start"
+            trigger-text="What to do?"
+          >
+            <div class="space-y-4">
+              <p class="led-eyebrow text-ink">what to do</p>
+
+              <ol class="space-y-3 text-xs leading-relaxed">
+                <li class="flex gap-3">
+                  <span
+                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                    >1</span
+                  >
+                  <span>
+                    <strong class="font-semibold text-ink"
+                      >Choose the event.</strong
+                    >
+                    Pick the event whose attendance you want to review.
+                  </span>
+                </li>
+                <li class="flex gap-3">
+                  <span
+                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                    >2</span
+                  >
+                  <span>
+                    <strong class="font-semibold text-ink"
+                      >Choose who to show first.</strong
+                    >
+                    Students who signed in and out, or students who signed in?
+                  </span>
+                </li>
+                <li class="flex gap-3">
+                  <span
+                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                    >3</span
+                  >
+                  <span>
+                    <strong class="font-semibold text-ink"
+                      >Check the count.</strong
+                    >
+                    Make sure the number of students in each group looks right.
+                  </span>
+                </li>
+                <li class="flex gap-3">
+                  <span
+                    class="inline-flex h-5 w-5 shrink-0 items-center justify-center border border-rule bg-inset font-mono text-[10px] text-ink"
+                    >4</span
+                  >
+                  <span>
+                    <strong class="font-semibold text-ink"
+                      >Download the workbook.</strong
+                    >
+                    Open it in Excel or any spreadsheet app.
+                  </span>
+                </li>
+              </ol>
+
+              <p class="border-t border-rule pt-3 text-xs leading-relaxed">
+                Every workbook has two sheets: the group you chose and everyone
+                else.
+              </p>
+            </div>
+          </InfoHint>
+        </div>
 
         <div class="mt-7 space-y-6 border border-rule bg-white p-5 sm:p-7">
           <div>
@@ -581,7 +727,10 @@
                 {{ event.name }} — {{ formatEventDate(event.date) }}
               </option>
             </select>
-            <p v-if="!isLoadingEvents && events.length === 0" class="mt-2 text-xs text-muted">
+            <p
+              v-if="!isLoadingEvents && events.length === 0"
+              class="mt-2 text-xs text-muted"
+            >
               No active events are available.
               <NuxtLink
                 to="/admin"
@@ -594,7 +743,7 @@
 
           <fieldset>
             <legend class="text-xs font-semibold text-muted">
-              Students to place in the first worksheet
+              Students to place in the first sheet
             </legend>
             <div class="mt-2 grid gap-2">
               <label
@@ -650,10 +799,7 @@
             </div>
           </div>
 
-          <p
-            v-if="isLoadingExportPreview"
-            class="text-xs text-muted"
-          >
+          <p v-if="isLoadingExportPreview" class="text-xs text-muted">
             Counting students…
           </p>
           <p v-else-if="exportError" class="text-xs text-status-error">
@@ -680,11 +826,13 @@
                 {{ isExporting ? "Building workbook…" : "Download workbook" }}
               </span>
             </button>
-            <p class="text-xs text-muted">XLSX • two worksheets</p>
+            <p class="text-xs text-muted">XLSX • two sheets</p>
           </div>
         </div>
 
-        <div class="mt-6 border-l-2 border-rule-strong pl-4 text-xs leading-relaxed text-muted">
+        <div
+          class="mt-6 border-l-2 border-rule-strong pl-4 text-xs leading-relaxed text-muted"
+        >
           The raw scan-log CSV is still available per event from the
           <NuxtLink
             to="/admin"
@@ -702,6 +850,7 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useAdmin } from "~/composables/useAdmin";
 import { useAppToast } from "~/composables/useAppToast";
 import { useConfirm } from "~/composables/useConfirm";
@@ -720,15 +869,11 @@ const criteriaOptions = [
   {
     value: "in",
     label: "Signed in",
-    description: "Students with a sign-in, whether or not they signed out.",
-  },
-  {
-    value: "out",
-    label: "Signed out",
-    description: "Students with a sign-out, which already implies a sign-in.",
+    description: "Students who signed in, whether or not they signed out.",
   },
 ];
 
+const route = useRoute();
 const toast = useAppToast();
 const confirmDialog = useConfirm();
 const { allEvents: events, isLoadingEvents, loadAllEvents } = useAdmin();
@@ -771,7 +916,8 @@ const formatEventDate = (value) => {
 };
 
 const selectedEvent = computed(
-  () => events.value.find((event) => event.id === selectedEventId.value) || null,
+  () =>
+    events.value.find((event) => event.id === selectedEventId.value) || null,
 );
 
 const hasMatricColumn = computed(() =>
@@ -1138,9 +1284,13 @@ watch([createMissing, overwrite], () => {
   if (previewData.value) previewData.value = null;
 });
 
-watch(mappingSelections, () => {
-  if (previewData.value) previewData.value = null;
-}, { deep: true });
+watch(
+  mappingSelections,
+  () => {
+    if (previewData.value) previewData.value = null;
+  },
+  { deep: true },
+);
 
 watch(headerRow, () => {
   if (inspectData.value) resetInspection();
@@ -1190,10 +1340,25 @@ const downloadWorkbook = async () => {
   }
 };
 
+const firstQueryValue = (value) =>
+  typeof value === "string" ? value : Array.isArray(value) ? value[0] : "";
+
 onMounted(async () => {
+  const requestedTab = firstQueryValue(route.query.tab);
+  if (tabs.some((tab) => tab.id === requestedTab)) {
+    activeTab.value = requestedTab;
+  }
+
+  const requestedEventId = firstQueryValue(route.query.event);
+
   await loadAllEvents();
 
-  if (events.value.length > 0 && !selectedEventId.value) {
+  if (
+    requestedEventId &&
+    events.value.some((event) => event.id === requestedEventId)
+  ) {
+    selectedEventId.value = requestedEventId;
+  } else if (events.value.length > 0 && !selectedEventId.value) {
     selectedEventId.value = events.value[0].id;
   }
 });
